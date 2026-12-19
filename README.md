@@ -1,5 +1,7 @@
 # Restoring detail at 2×
 
+[**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · Compare the reference images or try your own image. The browser uses a 32 × 32 central crop resampled from your image and reconstructs it at 64 × 64. Images stay on your device.
+
 Can a small neural network recover more detail than bicubic interpolation under a short CPU training budget?
 
 On 32 held-out patches, **bicubic won** at 40.108 dB PSNR and 0.9554 SSIM. The residual model achieved 40.103 dB and 0.9554. The compact SRCNN variant scored 28.313 dB and 0.8435.
@@ -47,3 +49,7 @@ docker run --rm -p 127.0.0.1:8501:8501 neural-image-restoration
 ```
 
 Open [the local dashboard](http://localhost:8501). The included workflow runs unit tests on pushes and pull requests.
+
+## Browser inference
+
+The demo runs both networks on the device using ONNX Runtime Web 1.22.0. See [runtime license](docs/ONNX-LICENSE) and [third-party notices](docs/ONNX-ThirdPartyNotices.txt). To regenerate the model files and example inputs from the included weights, install onnx==1.18.0 and run python export_web.py.
