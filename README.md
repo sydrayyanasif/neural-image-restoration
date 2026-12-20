@@ -1,6 +1,10 @@
 # Restoring detail at 2×
 
-[**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · Compare the reference images or try your own image. The browser uses a 32 × 32 central crop resampled from your image and reconstructs it at 64 × 64. Images stay on your device.
+[**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · [Watch the walkthrough](https://sydrayyanasif.github.io/media/neural-image-restoration.mp4)
+
+Select one of 32 test patches for reference scores. The larger photographer example comes from a training image and is for visual inspection. Uploaded images stay in the browser, which converts a center crop to 128 × 128 grayscale and reconstructs it at 256 × 256. Save the right side as a PNG.
+
+![Sliding comparison of two grayscale reconstructions](docs/preview.png)
 
 Can a small neural network recover more detail than bicubic interpolation under a short CPU training budget?
 
