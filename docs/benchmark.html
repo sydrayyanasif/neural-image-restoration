@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Image Restoration · Benchmark</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        max-width: 960px;
+        padding: 30px 5% 80px;
+        background: #36231c;
+        color: #fafafa;
+        font: 17px/1.6 system-ui;
+      }
+      nav,
+      section,
+      header {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+      }
+      nav {
+        padding-bottom: 20px;
+        border-bottom: 1px solid #ffffff40;
+      }
+      a,
+      small {
+        color: #ffb68b;
+      }
+      a {
+        text-underline-offset: 4px;
+      }
+      small {
+        display: block;
+        margin-top: 44px;
+        text-transform: uppercase;
+        font: 600 13px monospace;
+        letter-spacing: 2px;
+      }
+      h1 {
+        font-size: clamp(33px, 5vw, 62px);
+        line-height: 1.07;
+        letter-spacing: -0.04em;
+        margin: 15px 0;
+      }
+      p {
+        max-width: 68ch;
+        color: #e2e6ea;
+      }
+      h2 {
+        font-size: 22px;
+        margin: 0;
+      }
+      article {
+        padding: clamp(14px, 3vw, 30px);
+        border: 1px solid #ffffff30;
+        background: #ffffff08;
+        border-radius: 18px;
+        margin: 35px 0;
+      }
+      select {
+        font: inherit;
+        max-width: 100%;
+        padding: 7px 10px;
+        border-radius: 7px;
+      }
+      #chart {
+        margin: 22px 0 30px;
+        font: 15px/1.6 monospace;
+      }
+      b {
+        float: right;
+        color: #ffb68b;
+      }
+      .track {
+        background: #ffffff16;
+        margin: 4px 0 14px;
+        border-radius: 6px;
+      }
+      i {
+        height: 10px;
+        display: block;
+        background: #ffb68b;
+        border-radius: 6px;
+      }
+      ol {
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        list-style: none;
+        counter-reset: stage;
+      }
+      li {
+        padding: 14px;
+        background: #ffffff0e;
+        font-size: 15px;
+      }
+      li:before {
+        counter-increment: stage;
+        content: counter(stage, decimal-leading-zero) " → ";
+        color: #ffb68b;
+        display: block;
+      }
+      @media (max-width: 560px) {
+        ol {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        body {
+          font-size: 16px;
+        }
+        #chart {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav><strong>Image Restoration</strong><a href="./">← Open demo</a></nav>
+    <small>Benchmark study</small>
+    <h1>What changes when images get noisy?</h1>
+    <p>
+      Compare 48 patches from three more photographs. With added noise, SRCNN
+      led on structural similarity while bicubic retained a slight PSNR lead.
+    </p>
+    <article>
+      <header>
+        <h2>Compare results</h2>
+        <select id="metric" aria-label="Metric">
+          <option value="0">Clean PSNR (dB)</option>
+          <option value="1">Noisy PSNR (dB)</option>
+          <option value="2">Clean SSIM</option>
+          <option value="3">Noisy SSIM</option>
+        </select>
+      </header>
+      <div id="chart" aria-live="polite"></div>
+      <section>
+        <a href="benchmark.csv" download>Download CSV ↓</a
+        ><a
+          href="https://github.com/sydrayyanasif/neural-image-restoration/blob/main/benchmark.py"
+          >View Python code ↗</a
+        >
+      </section>
+    </article>
+    <h2>How the experiment works</h2>
+    <ol>
+      <li>Three photos</li>
+      <li>Grayscale crops</li>
+      <li>Bicubic resize</li>
+      <li>Clean or noisy</li>
+      <li>Frozen models</li>
+      <li>PSNR and SSIM</li>
+    </ol>
+    <p>
+      Take a fixed 4 by 4 grid of 64-pixel patches from each of the astronaut,
+      coffee and chelsea photographs. Downsample by two and upsample with
+      bicubic interpolation. Add Gaussian noise with standard deviation 0.04
+      after upsampling for the second condition. Reuse the original weights.
+    </p>
+    <h2>Interpreting the result</h2>
+    <p>
+      On clean inputs, bicubic and the residual network differ by less than
+      0.003 dB on average. With noise, SRCNN raises mean SSIM from 0.566 to
+      0.751 relative to bicubic, while its PSNR trails by 0.24 dB. Three source
+      photographs offer limited diversity.
+    </p>
+    <section>
+      <a href="https://scikit-image.org/docs/stable/api/skimage.data.html"
+        >scikit-image sample photographs ↗</a
+      ><a
+        href="https://github.com/sydrayyanasif/neural-image-restoration#reproduce-the-benchmark"
+        >Reproduce this study</a
+      >
+    </section>
+    <script>
+      const [labels, results] = [
+          ["Bicubic", "Residual", "SRCNN"],
+          [
+            [36.271578, 26.720373, 0.923835, 0.565939],
+            [36.269129, 26.7196, 0.923831, 0.565843],
+            [26.552256, 26.479938, 0.758058, 0.750943],
+          ],
+        ],
+        select = document.querySelector("#metric"),
+        chart = document.querySelector("#chart");
+      function draw() {
+        const values = results.map((r) => r[+select.value]),
+          max = Math.max(1, ...values);
+        chart.replaceChildren();
+        labels.forEach((label, i) => {
+          const line = document.createElement("div"),
+            b = document.createElement("b"),
+            track = document.createElement("div"),
+            bar = document.createElement("i");
+          b.textContent = values[i].toFixed(3);
+          line.append(b, label);
+          track.className = "track";
+          bar.style.width = (values[i] / max) * 100 + "%";
+          track.append(bar);
+          chart.append(line, track);
+        });
+      }
+      select.onchange = draw;
+      draw();
+    </script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Restoring detail at 2×
 
-[**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · [Watch the walkthrough](https://sydrayyanasif.github.io/media/neural-image-restoration.mp4)
+[**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · [**Benchmark results**](https://sydrayyanasif.github.io/neural-image-restoration/benchmark.html) · [Watch the walkthrough](https://sydrayyanasif.github.io/media/neural-image-restoration.mp4)
 
 Select one of 32 test patches for reference scores. The larger photographer example comes from a training image and is for visual inspection. Uploaded images stay in the browser, which converts a center crop to 128 × 128 grayscale and reconstructs it at 256 × 256. Save the right side as a PNG.
 
@@ -57,3 +57,37 @@ Open [the local dashboard](http://localhost:8501). The included workflow runs un
 ## Browser inference
 
 The demo runs both networks on the device using ONNX Runtime Web 1.22.0. See [runtime license](docs/ONNX-LICENSE) and [third-party notices](docs/ONNX-ThirdPartyNotices.txt). To regenerate the model files and example inputs from the included weights, install onnx==1.18.0 and run python export_web.py.
+
+## Reproduce the benchmark
+
+### What changes when images get noisy?
+
+Compare 48 patches from three more photographs. With added noise, SRCNN led on structural similarity while bicubic retained a slight PSNR lead.
+
+```mermaid
+flowchart TD
+A["Three photos"] --> B["Grayscale crops"] --> C["Bicubic resize"]
+C --> D["Clean or noisy"] --> E["Frozen models"] --> F["PSNR and SSIM"]
+```
+
+Take a fixed 4 by 4 grid of 64-pixel patches from each of the astronaut, coffee and chelsea photographs. Downsample by two and upsample with bicubic interpolation. Add Gaussian noise with standard deviation 0.04 after upsampling for the second condition. Reuse the original weights.
+
+On clean inputs, bicubic and the residual network differ by less than 0.003 dB on average. With noise, SRCNN raises mean SSIM from 0.566 to 0.751 relative to bicubic, while its PSNR trails by 0.24 dB. Three source photographs offer limited diversity.
+
+Install the project requirements first, then run the following from the repository root.
+
+```bash
+python benchmark.py
+```
+
+The three additional images come from scikit-image. Use the included reference weights. The run writes [benchmark.csv](docs/benchmark.csv). The web report shows the published reference run.
+
+[Data source · scikit-image sample photographs](https://scikit-image.org/docs/stable/api/skimage.data.html) · [Interactive report](https://sydrayyanasif.github.io/neural-image-restoration/benchmark.html) · [Browser checks](https://github.com/sydrayyanasif/neural-image-restoration/actions/workflows/browser.yml)
+
+The browser workflow uses Playwright to exercise the demo, review mobile widths, change report metrics and download the results. To run locally, install Node.js 22 and run `npm install --no-save --package-lock=false playwright@1.56.1`, `npx playwright install chromium` and `node browser.cjs`.
+
+## Licensing and attribution
+
+Copyright © 2026 Syed Rayyan Ali. No open-source license has been granted for the original code. Third-party materials retain their respective terms.
+
+The sample images come from [scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html). The photographer image is the camera sample by Lav Varshney (CC0). See the source catalog for the individual image credits. The web runtime ships with its [ONNX Runtime license](docs/ONNX-LICENSE) and [third-party notices](docs/ONNX-ThirdPartyNotices.txt).
