@@ -59,11 +59,12 @@ async function predict(x) {
     ),
   );
 }
-function paint(canvas, n, pixels) {
-  canvas.width = canvas.height = n;
+function paint(canvas, width, height, pixels) {
+  canvas.width = width;
+  canvas.height = height;
   let ctx = canvas.getContext("2d"),
-    im = ctx.createImageData(n, n);
-  for (let i = 0; i < n * n; i++) {
+    im = ctx.createImageData(width, height);
+  for (let i = 0; i < width * height; i++) {
     const c = pixels(i);
     if (typeof c === "number") im.data.fill(c * 255, i * 4, i * 4 + 3);
     else im.data.set(c, i * 4);
@@ -73,77 +74,95 @@ function paint(canvas, n, pixels) {
 }
 
 let images = {},
-  n = 64,
+  width = 64,
+  height = 64,
   custom;
-async function prepare(file) {
+async function prepare(file, native) {
   const bmp = await createImageBitmap(file),
-    s = Math.min(bmp.width, bmp.height);
+    s = Math.min(bmp.width, bmp.height),
+    original = bmp.width + " × " + bmp.height,
+    scale = Math.min(1, 384 / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
-  c.width = c.height = 256;
+  c.width = native ? Math.max(1, Math.round(scale * bmp.width)) : 256;
+  c.height = native ? Math.max(1, Math.round(scale * bmp.height)) : 256;
   const ctx = c.getContext("2d");
-  ctx.drawImage(
-    bmp,
-    (bmp.width - s) / 2,
-    (bmp.height - s) / 2,
-    s,
-    s,
-    0,
-    0,
-    256,
-    256,
-  );
+  if (native) ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  else
+    ctx.drawImage(
+      bmp,
+      (bmp.width - s) / 2,
+      (bmp.height - s) / 2,
+      s,
+      s,
+      0,
+      0,
+      256,
+      256,
+    );
   bmp.close();
-  const pixels = ctx.getImageData(0, 0, 256, 256).data;
+  const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
   const target = Float32Array.from(
-    { length: 65536 },
+    { length: c.width * c.height },
     (_, i) =>
       (0.299 * pixels[4 * i] +
         0.587 * pixels[4 * i + 1] +
         0.114 * pixels[4 * i + 2]) /
       255,
   );
-  const low = Float32Array.from({ length: 16384 }, (_, i) => {
-    let k = 512 * Math.floor(i / 128) + 2 * (i % 128);
-    return (target[k] + target[k + 1] + target[k + 256] + target[k + 257]) / 4;
-  });
+  const w = native ? c.width : 128,
+    h = native ? c.height : 128;
+  const low = native
+    ? target
+    : Float32Array.from({ length: 16384 }, (_, i) => {
+        let k = 512 * Math.floor(i / 128) + 2 * (i % 128);
+        return (
+          (target[k] + target[k + 1] + target[k + 256] + target[k + 257]) / 4
+        );
+      });
   const kernel = (x) =>
     x <= 1
       ? 1.25 * x ** 3 - 2.25 * x * x + 1
       : -0.75 * x ** 3 + 3.75 * x * x - 6 * x + 3;
-  const clamp = (x) => Math.min(127, Math.max(0, x));
-  const up = Float32Array.from({ length: 65536 }, (_, i) => {
-    let x = (i % 256) / 2 - 0.25,
-      y = Math.floor(i / 256) / 2 - 0.25,
+  const clamp = (x, limit) => Math.min(limit - 1, Math.max(0, x));
+  const up = Float32Array.from({ length: 4 * w * h }, (_, i) => {
+    let x = (i % (2 * w)) / 2 - 0.25,
+      y = Math.floor(i / (2 * w)) / 2 - 0.25,
       value = 0;
     for (let a = Math.floor(x) - 1; a <= Math.floor(x) + 2; a++)
       for (let b = Math.floor(y) - 1; b <= Math.floor(y) + 2; b++)
         value +=
           kernel(Math.abs(x - a)) *
           kernel(Math.abs(y - b)) *
-          low[128 * clamp(b) + clamp(a)];
+          low[w * clamp(b, h) + clamp(a, w)];
     return Math.max(0, Math.min(1, value));
   });
-  return [up, target];
+  return [up, target, 2 * w, 2 * h, original];
 }
 // Stitch interior pixels with an 8-pixel context halo around each tile.
-async function tiled(x, size, id) {
+async function tiled(x, w, h, id) {
   const result = models.map(() => new Float32Array(x.length));
-  for (let r = 0; r < size; r += 48)
-    for (let c = 0; c < size; c += 48) {
+  const cache = new Map();
+  for (let r = 0; r < h; r += 48)
+    for (let c = 0; c < w; c += 48) {
       if (id !== serial) return null;
-      const a = Math.min(size - 64, Math.max(0, r - 8)),
-        b = Math.min(size - 64, Math.max(0, c - 8));
-      const tile = Float32Array.from(
-        { length: 4096 },
-        (_, i) => x[(a + (i >> 6)) * size + b + (i % 64)],
-      );
-      const outputs = await predict(tile);
-      for (let j = r; j < Math.min(size, r + 48); j++)
-        for (let k = c; k < Math.min(size, c + 48); k++)
-          for (let h = 0; h < 2; h++)
-            result[h][j * size + k] = Math.max(
+      const a = Math.max(0, Math.min(h - 64, r - 8)),
+        b = Math.max(0, Math.min(w - 64, c - 8)),
+        origin = a * w + b;
+      if (!cache.has(origin)) {
+        const tile = Float32Array.from({ length: 4096 }, (_, i) =>
+          a + (i >> 6) < h && b + (i % 64) < w
+            ? x[(a + (i >> 6)) * w + b + (i % 64)]
+            : 0,
+        );
+        cache.set(origin, await predict(tile));
+      }
+      const outputs = cache.get(origin);
+      for (let j = r; j < Math.min(h, r + 48); j++)
+        for (let k = c; k < Math.min(w, c + 48); k++)
+          for (let m = 0; m < models.length; m++)
+            result[m][j * w + k] = Math.max(
               0,
-              Math.min(1, outputs[h][(j - a) * 64 + k - b]),
+              Math.min(1, outputs[m][(j - a) * 64 + k - b]),
             );
     }
   return result;
@@ -154,8 +173,8 @@ function render() {
   if (!images[a] || !images[b]) return;
   $("a").textContent = a;
   $("b").textContent = b;
-  paint($("left"), n, (i) => images[a][i]);
-  paint($("right"), n, (i) => images[b][i]);
+  paint($("left"), width, height, (i) => images[a][i]);
+  paint($("right"), width, height, (i) => images[b][i]);
   $("metrics").replaceChildren();
   if (!images.Reference) {
     $("metrics").textContent = "Custom image · No reference score";
@@ -186,24 +205,32 @@ async function refresh() {
     j = +$("n").value - 1,
     source = $("source").value,
     patch = source === "patch",
-    size = patch ? 64 : 256;
+    native = source === "upload" && $("mode").value === "native";
+  $("modeRow").hidden = source !== "upload";
   $("status").textContent = "Reconstructing…";
   $("export").disabled = true;
   $("patch").hidden = !patch;
   $("case").value = j + 1;
-  const [x, y] = patch
+  const [x, y, w, h, original] = patch
     ? [
         cases.slice(j * 8192, j * 8192 + 4096),
         cases.slice(j * 8192 + 4096, j * 8192 + 8192),
+        64,
+        64,
       ]
     : await prepare(
         source === "photo"
           ? await (await fetch("photographer.png")).blob()
           : custom,
+        native,
       );
-  const res = await tiled(x, size, id);
+  const res = await tiled(x, w, h, id);
   if (id !== serial || !res) return;
-  n = size;
+  width = w;
+  height = h;
+  $("stage").style.aspectRatio = w + " / " + h;
+  $("stage").style.width = "min(100%, " + Math.min(1, w / h) * 640 + "px)";
+  $("stage").style.marginInline = "auto";
   images = { Bicubic: x, SRCNN: res[0], Residual: res[1] };
   if (source !== "upload") images.Reference = y;
   for (const key of ["before", "after"]) {
@@ -222,13 +249,23 @@ async function refresh() {
   }
   render();
   $("status").textContent =
-    n / 2 + " × " + n / 2 + "  →  " + n + " × " + n + "   ·   Grayscale";
+    (source === "upload" ? "Original " + original + " · " : "") +
+    (native ? "2×" : patch ? "Benchmark" : "Simulated") +
+    " · " +
+    w / 2 +
+    " × " +
+    h / 2 +
+    "  →  " +
+    w +
+    " × " +
+    h +
+    "   ·   Grayscale";
   $("export").disabled = false;
 }
 $("wipe").oninput = () =>
   $("stage").style.setProperty("--split", $("wipe").value + "%");
 $("before").onchange = $("after").onchange = render;
-$("source").onchange = $("n").oninput = refresh;
+$("mode").onchange = $("source").onchange = $("n").oninput = refresh;
 $("browse").onclick = () => $("file").click();
 $("file").onchange = async () => {
   const file = $("file").files[0];

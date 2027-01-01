@@ -2,7 +2,12 @@
 
 [**Open live demo**](https://sydrayyanasif.github.io/neural-image-restoration/) · [**Benchmark results**](https://sydrayyanasif.github.io/neural-image-restoration/benchmark.html) · [Watch the walkthrough](https://sydrayyanasif.github.io/media/neural-image-restoration.mp4)
 
-Select one of 32 test patches for reference scores. The larger photographer example comes from a training image and is for visual inspection. Uploaded images stay in the browser, which converts a center crop to 128 × 128 grayscale and reconstructs it at 256 × 256. Save the right side as a PNG.
+Select one of 32 test patches for reference scores. The larger photographer example comes from a training image and is for visual inspection. Uploaded images stay in the browser. Save the right side as a PNG.
+
+- **2× mode** keeps the input shape, fitting large images within 384 × 384 before doubling both dimensions with bicubic interpolation. A 160 × 90 image becomes 320 × 180. The page shows original, working and final dimensions.
+- **Square simulation** takes a center crop, scales it to 256 × 256, averages 2 × 2 blocks to form a 128 × 128 input and reconstructs the square. This visual example uses a different degradation from the antialiased test pipeline. Neither upload mode reports reference metrics.
+
+The browser reuses each unique tile origin within a prediction. It uses one forward pass per network for a 64-pixel patch. Smaller images are zero-padded and cropped. The browser check verifies full-patch pixel equality against direct inference and compares a non-square grayscale input tensor with PyTorch to within 0.000002. Browser and Pillow decoding, large-image resizing, rounding and small-image padding can still change final output.
 
 ![Sliding comparison of two grayscale reconstructions](docs/preview.png)
 
@@ -80,7 +85,7 @@ Install the project requirements first, then run the following from the reposito
 python benchmark.py
 ```
 
-The three additional images come from scikit-image. Use the included reference weights. The run writes [benchmark.csv](docs/benchmark.csv). The web report shows the published reference run.
+The three additional images come from scikit-image. Use the included reference weights. The run writes [benchmark.csv](docs/benchmark.csv). After a benchmark rerun, use `python test_report.py` to refresh the chart and review the written conclusions. The unit suite checks the displayed values against the CSV.
 
 [Data source · scikit-image sample photographs](https://scikit-image.org/docs/stable/api/skimage.data.html) · [Interactive report](https://sydrayyanasif.github.io/neural-image-restoration/benchmark.html) · [Browser checks](https://github.com/sydrayyanasif/neural-image-restoration/actions/workflows/browser.yml)
 

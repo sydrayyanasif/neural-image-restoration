@@ -37,7 +37,7 @@
         <p>Drag across the image to compare the two reconstructions.</p>
         <label
           >Source<select id="source">
-            <option value="photo">Photographer · 256 px</option>
+            <option value="photo">Photographer · simulated</option>
             <option value="patch">Benchmark patch · 64 px</option>
           </select></label
         >
@@ -52,15 +52,22 @@
           accept="image/png,image/jpeg,image/webp"
           hidden
         />
+        <label id="modeRow" hidden
+          >Upload processing<select id="mode">
+            <option value="native">2× · preserve aspect ratio</option>
+            <option value="simulate">Simulate · square crop</option>
+          </select></label
+        >
         <div class="pair">
           <label>Left<select id="before"></select></label
           ><label>Right<select id="after"></select></label>
         </div>
         <div id="metrics"></div>
         <p>
-          Images stay in this browser. Uploads use a center square reduced to
-          128 px, then reconstructed at 256 px in grayscale. PNG saves the right
-          side in full.
+          Images stay in this browser. The 2× mode fits the input inside 384 ×
+          384 before doubling both dimensions. Simulation reduces a square
+          center crop to 128 px and restores it at 256 px. Save PNG exports the
+          full right side.
         </p>
       </aside>
     </main>
